@@ -10,8 +10,8 @@
 // Mensagem com {pix} e contrato sem chave Pix NÃO sai (vira erro), pra cliente nunca receber
 // cobrança sem saber onde pagar. Tudo que sai fica em servicos_mensagens.
 //
-// Sai pelo WhatsApp pessoal da Stéfani (instância stefani, 0079), chave uazapi_token_pessoal em
-// campanha_config. O 1388 fica de fora porque ban nele derruba o CRM.
+// Sai pelo WhatsApp da Worklash (1388, instância Worklash), a pedido dela em 04/11/2026: chave
+// servicos_uazapi_token em campanha_config. Cuidado: o 1388 também é o canal do CRM.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const TZ = "America/Sao_Paulo";
@@ -80,8 +80,8 @@ Deno.serve(async (req) => {
     const { data: cfgRows } = await db.from("campanha_config").select("chave, valor");
     const cfg = Object.fromEntries((cfgRows ?? []).map((r) => [r.chave, r.valor]));
     const base = cfg.uazapi_base;
-    const token = cfg.uazapi_token_pessoal;
-    if (!base || !token) return json({ erro: "WhatsApp não configurado (uazapi_token_pessoal)" }, 500);
+    const token = cfg.servicos_uazapi_token;
+    if (!base || !token) return json({ erro: "WhatsApp não configurado (servicos_uazapi_token)" }, 500);
 
     const body = await req.json().catch(() => ({}));
     const viaCron = !!cfg.cron_segredo && req.headers.get("x-cron-secret") === cfg.cron_segredo;

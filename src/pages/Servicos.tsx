@@ -492,7 +492,7 @@ export default function Servicos() {
             <div className="mt-4 flex items-center justify-between border-b border-border pb-4">
               <div>
                 <p className="font-semibold">Cobrança automática</p>
-                <p className="text-xs text-muted-foreground">Sai do seu WhatsApp para {telefoneBonito(atual.cliente_telefone) || "a cliente"}</p>
+                <p className="text-xs text-muted-foreground">Sai do WhatsApp da Worklash (1388) para {telefoneBonito(atual.cliente_telefone) || "a cliente"}</p>
               </div>
               <Switch checked={atual.cobranca_automatica} onCheckedChange={(v) => alternarAutomatica.mutate(v)} />
             </div>
@@ -580,7 +580,7 @@ export default function Servicos() {
                 <div className="flex items-center justify-between rounded-xl border border-border p-3">
                   <div>
                     <p className="text-sm font-medium">Cobrança automática</p>
-                    <p className="text-xs text-muted-foreground">Sai do seu WhatsApp pessoal no dia do vencimento.</p>
+                    <p className="text-xs text-muted-foreground">Sai do WhatsApp da Worklash (1388) no dia do vencimento.</p>
                   </div>
                   <Switch checked={form.cobranca_automatica} onCheckedChange={(v) => setForm({ ...form, cobranca_automatica: v })} />
                 </div>
