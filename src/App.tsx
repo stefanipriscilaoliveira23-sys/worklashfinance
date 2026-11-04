@@ -33,6 +33,7 @@ import Iscas from "./pages/Iscas";
 import Pesquisas from "./pages/Pesquisas";
 import AgendaReels from "./pages/AgendaReels";
 import Campanhas from "./pages/Campanhas";
+import Servicos from "./pages/Servicos";
 import Formularios from "./pages/Formularios";
 import BibliotecaProcessos from "./pages/BibliotecaProcessos";
 import DRE from "./pages/DRE";
@@ -66,6 +67,7 @@ const App = () => (
               <Route path="/pesquisas" element={<Pesquisas />} />
               <Route path="/agenda-reels" element={<AgendaReels />} />
               <Route path="/campanhas" element={<Campanhas />} />
+              <Route path="/servicos" element={<Servicos />} />
               <Route path="/produtos-cursos" element={<ProdutosMargem />} />
               <Route path="/formularios" element={<Formularios />} />
               <Route path="/dre" element={<AdminRoute><DRE /></AdminRoute>} />

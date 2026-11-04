@@ -17,6 +17,7 @@ export const MODULOS: ModuloDef[] = [
   { key: "/eventos", label: "Eventos Especiais", setor: "Financeiro" },
   { key: "/mentoria", label: "Mentoria", setor: "Mentoria" },
   { key: "/biblioteca", label: "Biblioteca de POP", setor: "Mentoria" },
+  { key: "/servicos", label: "Serviços (social media)", setor: "Mentoria" },
   { key: "/scripts", label: "Scripts", setor: "Comercial" },
   { key: "/iscas", label: "Iscas", setor: "Comercial" },
   { key: "/produtos", label: "Nossos Produtos", setor: "Comercial" },
