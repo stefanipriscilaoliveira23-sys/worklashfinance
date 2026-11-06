@@ -1030,7 +1030,10 @@ function Publico({ periodo }: { periodo: { de: string; ate: string } }) {
 type FontesResp = {
   agora: string;
   meta: { contas: { id: string; nome: string; ativa: boolean; ultimaSync: string | null; ultimoErro: string | null }[]; ultimoDiaComGasto: string | null; gasto7: number; cliques7: number };
-  pixel: { ultima: string | null; visitasDia: number; visitasSemana: number; visitasPagasSemana: number };
+  pixel: {
+    ultima: string | null; visitasDia: number; visitasSemana: number; visitasPagasSemana: number;
+    cliquesComPagina?: number; paginas?: { link: string; cliques: number; visitas: number }[];
+  };
   plataformas: { plataforma: string; ultimo: string | null; semana: number; falhas: number }[];
   formulario: { ultima: string | null; semana: number; enviadosMeta: number; qualificadas: number } | null;
   agente: { ultima: string | null; hoje: number } | null;
@@ -1103,15 +1106,27 @@ function Fontes() {
   }
 
   {
-    const aproveitamento = f.meta.cliques7 ? f.pixel.visitasPagasSemana / f.meta.cliques7 : 1;
-    const faltaPixel = f.meta.cliques7 >= 50 && aproveitamento < 0.3;
+    // Só conta clique de anúncio que leva pra uma página. Post impulsionado não tem página.
+    const paginas = f.pixel.paginas ?? [];
+    const dominio = (u: string) => { try { return new URL(u).host.replace(/^www\./, ""); } catch { return u; } };
+    // Anúncio que leva direto pro checkout não passa por página nossa: a venda casa
+    // com o anúncio pela UTM que a Kiwify/Hotmart devolve. Não é pixel faltando.
+    const checkout = (u: string) => /(^|\.)(pay\.kiwify\.com\.br|kiwify\.app|pay\.hotmart\.com|hotmart\.com|eduzz\.com|sun\.eduzz\.com)$/.test(dominio(u));
+    const cegas = paginas.filter((p) => !checkout(p.link) && p.cliques >= 30 && p.visitas / p.cliques < 0.3);
+    const cliquesPagina = f.pixel.cliquesComPagina ?? 0;
     cartoes.push({
       icone: MousePointerClick, nome: "Pixel nas páginas", papel: "Visitas, checkouts e qual anúncio trouxe cada venda",
-      saude: faltaPixel ? "falha" : horas(f.pixel.ultima, agora) > 48 && anunciando ? "atencao" : "ok",
+      saude: cegas.length ? "falha" : horas(f.pixel.ultima, agora) > 48 && cliquesPagina > 0 ? "atencao" : "ok",
       quando: haQuanto(f.pixel.ultima, agora),
-      linhas: [`${inteiro(f.pixel.visitasSemana)} visitas gravadas em 7 dias, ${inteiro(f.pixel.visitasPagasSemana)} vindas de anúncio`, `${inteiro(f.meta.cliques7)} cliques no link em 7 dias, segundo a Meta`],
-      aviso: faltaPixel
-        ? `Dos ${inteiro(f.meta.cliques7)} cliques pagos em 7 dias, só ${inteiro(f.pixel.visitasPagasSemana)} ${f.pixel.visitasPagasSemana === 1 ? "virou visita gravada" : "viraram visita gravada"}. A página pra onde o anúncio leva está sem o pixel, então o funil e a origem das vendas ficam no escuro.`
+      linhas: [
+        `${inteiro(f.pixel.visitasSemana)} visitas gravadas em 7 dias, ${inteiro(f.pixel.visitasPagasSemana)} vindas de anúncio`,
+        `${inteiro(cliquesPagina)} cliques em anúncios que levam pra uma página (os outros ${inteiro(Math.max(0, f.meta.cliques7 - cliquesPagina))} são de post impulsionado, que não tem página)`,
+        ...paginas.map((p) => checkout(p.link)
+          ? `${dominio(p.link)}: ${inteiro(p.cliques)} cliques direto no checkout (a venda casa pela UTM)`
+          : `${dominio(p.link)}: ${inteiro(p.cliques)} cliques, ${inteiro(p.visitas)} visitas gravadas`),
+      ],
+      aviso: cegas.length
+        ? `${cegas.map((p) => dominio(p.link)).join(", ")} não grava visita: a página não tem o pixel da Torre. O funil e a origem das vendas desse anúncio ficam no escuro.`
         : undefined,
     });
   }
