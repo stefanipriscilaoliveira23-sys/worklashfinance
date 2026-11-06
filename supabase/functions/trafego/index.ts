@@ -26,7 +26,7 @@ const json = (b: unknown, s = 200) =>
   new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
 
 /** Lista fechada pra ninguém usar a ponte como proxy. */
-const PERMITIDAS = new Set(["resumo", "hierarquia", "analises"]);
+const PERMITIDAS = new Set(["resumo", "hierarquia", "analises", "publico", "fontes"]);
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
 
 Deno.serve(async (req: Request) => {
@@ -57,13 +57,18 @@ Deno.serve(async (req: Request) => {
     if (corpo.somentePago === false) params.set("somentePago", "false");
     if (corpo.nivel) params.set("nivel", String(corpo.nivel));
     if (corpo.paiId) params.set("paiId", String(corpo.paiId));
+    if (corpo.quebra) params.set("quebra", String(corpo.quebra));
     const qs = params.toString();
 
     const r = await fetch(`${CRM}/${rota}${qs ? `?${qs}` : ""}`, {
       headers: { Authorization: `Bearer ${segredo.valor}` },
-      signal: AbortSignal.timeout(25000),
+      signal: AbortSignal.timeout(55000),
     });
-    if (!r.ok) return json({ erro: `Torre de Controle respondeu ${r.status}` }, 502);
+    if (!r.ok) {
+      const falha = await r.json().catch(() => null);
+      const motivo = typeof falha?.message === "string" ? falha.message : `Torre de Controle respondeu ${r.status}`;
+      return json({ erro: motivo }, 502);
+    }
     return json(await r.json());
   } catch (e) {
     return json({ erro: String(e) }, 500);

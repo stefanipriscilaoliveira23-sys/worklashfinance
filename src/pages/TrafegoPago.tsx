@@ -5,7 +5,7 @@ import {
 } from "recharts";
 import {
   ArrowDownRight, ArrowLeftRight, ArrowUpRight, CalendarDays, Download, Image as ImageIcon, Info,
-  Loader2, Settings2, Sparkles, TrendingUp,
+  Bot, CircleDot, FileText, Loader2, MousePointerClick, Settings2, ShoppingCart, Sparkles, TrendingUp, Users,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -364,7 +364,7 @@ export default function TrafegoPago() {
       <nav className="sticky top-0 z-10 -mx-1 flex gap-1 overflow-x-auto bg-background/90 px-1 py-2 backdrop-blur">
         {[
           ["visao", "Visão geral"], ["funil", "Funil de conversão"], ["campanhas", "Campanhas"],
-          ["criativos", "Criativos"], ["analises", "Análises do agente"],
+          ["criativos", "Criativos"], ["publico", "Público"], ["analises", "Análises do agente"], ["fontes", "Fontes de dados"],
         ].map(([id, nome]) => (
           <button key={id} onClick={() => irPara(id)}
             className="whitespace-nowrap rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-muted-foreground hover:border-primary/40 hover:text-foreground">
@@ -563,6 +563,12 @@ export default function TrafegoPago() {
         <Criativos linhas={anuncios.data} carregando={anuncios.isLoading} metaRoas={meta.meta_roas} />
       </div>
 
+      {/* Público */}
+      <Bloco className="scroll-mt-16">
+        <div id="publico" className="scroll-mt-20" />
+        <Publico periodo={periodo} />
+      </Bloco>
+
       {/* Análises */}
       <Bloco className="scroll-mt-16">
         <div id="analises" className="scroll-mt-20" />
@@ -573,6 +579,13 @@ export default function TrafegoPago() {
         <p className="text-sm text-muted-foreground">O que o agente leu nas rodadas das 8h, 13h e 19h.</p>
         <Analises itens={analises.data} carregando={analises.isLoading} erro={analises.error as Error | null} />
       </Bloco>
+
+      {/* Fontes de dados */}
+      <div id="fontes" className="scroll-mt-16">
+        <h2 className="text-xl font-semibold">Fontes de dados</h2>
+        <p className="mb-3 text-sm text-muted-foreground">De onde vem cada número desta página e se a ligação está funcionando agora.</p>
+        <Fontes />
+      </div>
 
       <MetasDialog
         aberto={editarMetas} onFechar={() => setEditarMetas(false)} metas={meta}
@@ -847,5 +860,299 @@ function MetasDialog({ aberto, onFechar, metas, onSalvo }: { aberto: boolean; on
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// ───────────────────────── público ─────────────────────────
+type LinhaPublico = {
+  chave: string; investimento: number; impressoes: number; alcance: number; cliquesLink: number;
+  conversas: number; leads: number; compras: number; ctr: number; cpc: number; custoPorConversa: number; custoPorLead: number;
+};
+type Quebra = "idade" | "genero" | "regiao" | "posicao";
+const QUEBRAS: { id: Quebra; nome: string }[] = [
+  { id: "idade", nome: "Idade" }, { id: "genero", nome: "Gênero" }, { id: "regiao", nome: "Estado" }, { id: "posicao", nome: "Posição" },
+];
+const POSICOES: Record<string, string> = {
+  feed: "Feed", instagram_stories: "Stories", instagram_reels: "Reels", facebook_reels: "Reels", story: "Stories",
+  instagram_explore: "Explorar", instagram_explore_grid_home: "Explorar", instagram_profile_feed: "Perfil",
+  marketplace: "Marketplace", video_feeds: "Vídeos", search: "Busca", an_classic: "Rede de público",
+  facebook_profile_feed: "Perfil", instream_video: "Vídeo in-stream", facebook_stories: "Stories", messenger_inbox: "Messenger",
+  instagram_search: "Busca", threads_feed: "Feed", status: "Status", facebook_reels_overlay: "Reels (sobreposição)",
+};
+const PLATAFORMAS: Record<string, string> = {
+  instagram: "Instagram", facebook: "Facebook", audience_network: "Audience Network", messenger: "Messenger", threads: "Threads", whatsapp: "WhatsApp",
+};
+function nomeDaFatia(q: Quebra, chave: string) {
+  if (q === "genero") return chave === "female" ? "Mulheres" : chave === "male" ? "Homens" : "Não informado";
+  if (q === "idade") return chave === "Unknown" ? "Não informado" : `${chave} anos`;
+  if (q === "regiao") return chave.replace(/\s*\((state|estado)\)\s*$/i, "").replace(/^Federal District$/, "Distrito Federal").replace(/^Unknown$/, "Não informado");
+  const [plat, pos] = chave.split("|");
+  return `${PLATAFORMAS[plat] ?? plat} · ${POSICOES[pos] ?? pos.replace(/_/g, " ")}`;
+}
+
+function Publico({ periodo }: { periodo: { de: string; ate: string } }) {
+  const [quebra, setQuebra] = useState<Quebra>("idade");
+  const consulta = useQuery({
+    queryKey: ["trafego", "publico", quebra, periodo],
+    queryFn: () => ponte<{ linhas: LinhaPublico[] }>({ rota: "publico", quebra, ...periodo }),
+    staleTime: 10 * 60 * 1000,
+  });
+  const linhas = (consulta.data?.linhas ?? []).filter((l) => l.investimento > 0 || l.conversas > 0 || l.leads > 0);
+  const total = linhas.reduce((t, l) => t + l.investimento, 0) || 1;
+  const mostrar = quebra === "regiao" ? linhas.slice(0, 12) : linhas;
+  // O que a campanha está comprando: lead (formulário) ou conversa (direct/WhatsApp).
+  const somaLeads = linhas.reduce((t, l) => t + l.leads, 0);
+  const somaConversas = linhas.reduce((t, l) => t + l.conversas, 0);
+  const porLead = somaLeads >= somaConversas && somaLeads > 0;
+  const custo = (l: LinhaPublico) => (porLead ? l.custoPorLead : l.custoPorConversa);
+  const resultado = (l: LinhaPublico) => (porLead ? l.leads : l.conversas);
+  // A Meta não entrega conversa nem lead quebrado por estado: tudo volta zero.
+  // Sem esta trava, a tela diria que São Paulo gastou e não trouxe ninguém.
+  const semAcoes = quebra === "regiao";
+  const candidatas = semAcoes ? [] : linhas.filter((l) => l.investimento >= 30 && resultado(l) > 0);
+  const melhor = candidatas.sort((a, b) => custo(a) - custo(b))[0];
+  const semResultado = semAcoes ? undefined : linhas.filter((l) => l.investimento >= 30 && resultado(l) === 0).sort((a, b) => b.investimento - a.investimento)[0];
+
+  return (
+    <>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2"><Users className="h-5 w-5 text-primary" /><h2 className="text-lg font-semibold">Público</h2></div>
+          <p className="text-sm text-muted-foreground">Quem viu e respondeu aos anúncios no período, direto da Meta.</p>
+        </div>
+        <div className="flex rounded-lg border border-border bg-muted/40 p-0.5 text-xs">
+          {QUEBRAS.map((q) => (
+            <button key={q.id} onClick={() => setQuebra(q.id)}
+              className={`rounded-md px-3 py-1 ${quebra === q.id ? "bg-card font-medium shadow-sm" : "text-muted-foreground"}`}>
+              {q.nome}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {consulta.isLoading ? (
+        <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
+      ) : consulta.isError ? (
+        <p className="mt-4 text-sm text-destructive">{(consulta.error as Error).message}</p>
+      ) : !linhas.length ? (
+        <p className="mt-4 text-sm text-muted-foreground">Sem anúncio rodando no período.</p>
+      ) : (
+        <>
+          {(melhor || semResultado) && (
+            <div className="mt-4 grid gap-2 sm:grid-cols-2">
+              {melhor && (
+                <div className="rounded-xl bg-[hsl(var(--success)/0.08)] px-4 py-3 text-sm">
+                  <p className="text-xs text-muted-foreground">{porLead ? "Lead" : "Conversa"} mais barata</p>
+                  <p className="font-semibold">{nomeDaFatia(quebra, melhor.chave)}: {reais(custo(melhor))} {porLead ? "por lead" : "por conversa"}</p>
+                </div>
+              )}
+              {semResultado && (
+                <div className="rounded-xl bg-[hsl(var(--warning)/0.1)] px-4 py-3 text-sm">
+                  <p className="text-xs text-muted-foreground">Gastou e não trouxe {porLead ? "lead" : "conversa"}</p>
+                  <p className="font-semibold">{nomeDaFatia(quebra, semResultado.chave)}: {reais(semResultado.investimento)}</p>
+                </div>
+              )}
+            </div>
+          )}
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[720px] text-sm">
+              <thead>
+                <tr className="bg-muted/50 text-left text-xs text-muted-foreground">
+                  <th className="rounded-l-lg px-3 py-2.5 font-medium">{QUEBRAS.find((q) => q.id === quebra)?.nome}</th>
+                  <th className="px-3 py-2.5 font-medium">Parte do investimento</th>
+                  <th className="px-3 py-2.5 text-right font-medium">Investimento</th>
+                  <th className="px-3 py-2.5 text-right font-medium">CTR</th>
+                  {semAcoes ? (
+                    <>
+                      <th className="px-3 py-2.5 text-right font-medium">Cliques no link</th>
+                      <th className="rounded-r-lg px-3 py-2.5 text-right font-medium">Por clique</th>
+                    </>
+                  ) : (
+                    <>
+                      <th className="px-3 py-2.5 text-right font-medium">Conversas</th>
+                      <th className="px-3 py-2.5 text-right font-medium">Por conversa</th>
+                      <th className="px-3 py-2.5 text-right font-medium">Leads</th>
+                      <th className="rounded-r-lg px-3 py-2.5 text-right font-medium">Por lead</th>
+                    </>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {mostrar.map((l) => {
+                  const parte = l.investimento / total;
+                  return (
+                    <tr key={l.chave} className="border-b border-border last:border-0">
+                      <td className="px-3 py-3 font-medium">{nomeDaFatia(quebra, l.chave)}</td>
+                      <td className="px-3 py-3">
+                        <div className="flex items-center gap-2">
+                          <div className="h-2 w-28 overflow-hidden rounded-full bg-muted">
+                            <div className="h-full rounded-full bg-primary" style={{ width: `${Math.max(2, parte * 100)}%` }} />
+                          </div>
+                          <span className="text-xs tabular-nums text-muted-foreground">{pct(parte, 0)}</span>
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 text-right tabular-nums">{reais(l.investimento)}</td>
+                      <td className="px-3 py-3 text-right tabular-nums">{pct(l.ctr, 2)}</td>
+                      {semAcoes ? (
+                        <>
+                          <td className="px-3 py-3 text-right tabular-nums">{inteiro(l.cliquesLink)}</td>
+                          <td className="px-3 py-3 text-right tabular-nums">{l.cliquesLink ? reais(l.cpc) : "—"}</td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="px-3 py-3 text-right tabular-nums">{inteiro(l.conversas)}</td>
+                          <td className="px-3 py-3 text-right tabular-nums">{l.conversas ? reais(l.custoPorConversa) : "—"}</td>
+                          <td className="px-3 py-3 text-right tabular-nums">{inteiro(l.leads)}</td>
+                          <td className="px-3 py-3 text-right tabular-nums">{l.leads ? reais(l.custoPorLead) : "—"}</td>
+                        </>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {quebra === "regiao" && linhas.length > 12 && (
+              <p className="mt-2 text-xs text-muted-foreground">Mostrando os 12 estados com mais investimento, de {linhas.length}.</p>
+            )}
+          </div>
+          <p className="mt-3 text-[11px] text-muted-foreground">
+            {semAcoes
+              ? "Por estado a Meta só entrega gasto e clique. Conversa e lead aparecem nas outras abas."
+              : "Conversa e lead aqui são o que a Meta contou. Venda não aparece por idade ou estado porque a Kiwify não manda esse dado."}
+          </p>
+        </>
+      )}
+    </>
+  );
+}
+
+// ───────────────────────── fontes de dados ─────────────────────────
+type FontesResp = {
+  agora: string;
+  meta: { contas: { id: string; nome: string; ativa: boolean; ultimaSync: string | null; ultimoErro: string | null }[]; ultimoDiaComGasto: string | null; gasto7: number; cliques7: number };
+  pixel: { ultima: string | null; visitasDia: number; visitasSemana: number; visitasPagasSemana: number };
+  plataformas: { plataforma: string; ultimo: string | null; semana: number; falhas: number }[];
+  formulario: { ultima: string | null; semana: number; enviadosMeta: number; qualificadas: number } | null;
+  agente: { ultima: string | null; hoje: number } | null;
+};
+type Saude = "ok" | "atencao" | "falha";
+
+function haQuanto(iso: string | null, agora: string) {
+  if (!iso) return "nunca";
+  const min = Math.max(0, Math.round((new Date(agora).getTime() - new Date(iso).getTime()) / 60000));
+  if (min < 2) return "agora há pouco";
+  if (min < 60) return `há ${min} min`;
+  const h = Math.round(min / 60);
+  if (h < 48) return `há ${h} h`;
+  return `há ${Math.round(h / 24)} dias`;
+}
+const horas = (iso: string | null, agora: string) =>
+  iso ? (new Date(agora).getTime() - new Date(iso).getTime()) / 3600000 : Infinity;
+
+function CartaoFonte({ icone: Icone, nome, papel, saude, quando, linhas, aviso }: {
+  icone: React.ElementType; nome: string; papel: string; saude: Saude; quando: string; linhas: string[]; aviso?: string;
+}) {
+  const cor = saude === "ok" ? "bg-[hsl(var(--success))]" : saude === "atencao" ? "bg-[hsl(var(--warning))]" : "bg-destructive";
+  const rotulo = saude === "ok" ? "Funcionando" : saude === "atencao" ? "Atenção" : "Com problema";
+  return (
+    <div className="rounded-2xl border border-border bg-card p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icone className="h-5 w-5" /></div>
+          <div>
+            <p className="text-sm font-semibold">{nome}</p>
+            <p className="text-xs text-muted-foreground">{papel}</p>
+          </div>
+        </div>
+        <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium">
+          <span className={`h-2 w-2 rounded-full ${cor}`} />{rotulo}
+        </span>
+      </div>
+      <p className="mt-4 text-xs text-muted-foreground">Última informação: <span className="font-medium text-foreground">{quando}</span></p>
+      <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+        {linhas.map((l) => <li key={l}>{l}</li>)}
+      </ul>
+      {aviso && <p className={`mt-3 rounded-lg px-3 py-2 text-xs ${saude === "falha" ? "bg-destructive/10 text-destructive" : "bg-[hsl(var(--warning)/0.12)] text-foreground"}`}>{aviso}</p>}
+    </div>
+  );
+}
+
+function Fontes() {
+  const consulta = useQuery({
+    queryKey: ["trafego", "fontes"],
+    queryFn: () => ponte<FontesResp>({ rota: "fontes" }),
+    refetchInterval: 5 * 60 * 1000,
+  });
+  if (consulta.isLoading) return <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>;
+  if (consulta.isError) return <Bloco><p className="text-sm text-destructive">{(consulta.error as Error).message}</p></Bloco>;
+  const f = consulta.data!;
+  const agora = f.agora;
+  const anunciando = f.meta.gasto7 > 0;
+
+  const cartoes: React.ComponentProps<typeof CartaoFonte>[] = [];
+
+  for (const c of f.meta.contas) {
+    const h = horas(c.ultimaSync, agora);
+    const saude: Saude = c.ultimoErro ? "falha" : !c.ativa ? "atencao" : h > 3 ? "falha" : h > 1.5 ? "atencao" : "ok";
+    cartoes.push({
+      icone: CircleDot, nome: `Meta Ads · ${c.nome}`, papel: "Investimento, impressões e cliques de cada anúncio",
+      saude, quando: haQuanto(c.ultimaSync, agora),
+      linhas: [`Atualiza a cada 30 minutos`, `${reais(f.meta.gasto7)} investidos nos últimos 7 dias`],
+      aviso: c.ultimoErro ? `A Meta recusou a última leitura: ${c.ultimoErro}` : h > 3 ? "Faz mais de 3 horas sem atualizar. O investimento da página pode estar atrasado." : undefined,
+    });
+  }
+
+  {
+    const aproveitamento = f.meta.cliques7 ? f.pixel.visitasPagasSemana / f.meta.cliques7 : 1;
+    const faltaPixel = f.meta.cliques7 >= 50 && aproveitamento < 0.3;
+    cartoes.push({
+      icone: MousePointerClick, nome: "Pixel nas páginas", papel: "Visitas, checkouts e qual anúncio trouxe cada venda",
+      saude: faltaPixel ? "falha" : horas(f.pixel.ultima, agora) > 48 && anunciando ? "atencao" : "ok",
+      quando: haQuanto(f.pixel.ultima, agora),
+      linhas: [`${inteiro(f.pixel.visitasSemana)} visitas gravadas em 7 dias, ${inteiro(f.pixel.visitasPagasSemana)} vindas de anúncio`, `${inteiro(f.meta.cliques7)} cliques no link em 7 dias, segundo a Meta`],
+      aviso: faltaPixel
+        ? `Dos ${inteiro(f.meta.cliques7)} cliques pagos em 7 dias, só ${inteiro(f.pixel.visitasPagasSemana)} ${f.pixel.visitasPagasSemana === 1 ? "virou visita gravada" : "viraram visita gravada"}. A página pra onde o anúncio leva está sem o pixel, então o funil e a origem das vendas ficam no escuro.`
+        : undefined,
+    });
+  }
+
+  for (const p of f.plataformas) {
+    const h = horas(p.ultimo, agora);
+    const nome = p.plataforma.charAt(0) + p.plataforma.slice(1).toLowerCase();
+    cartoes.push({
+      icone: ShoppingCart, nome: `Vendas · ${nome}`, papel: "Cada venda, pix e boleto, com a taxa da plataforma",
+      saude: p.falhas ? "falha" : h > 72 ? "atencao" : "ok",
+      quando: haQuanto(p.ultimo, agora),
+      linhas: [`${inteiro(p.semana)} avisos recebidos em 7 dias`],
+      aviso: p.falhas ? `${p.falhas} avisos falharam ao processar nos últimos 7 dias.` : h > 72 ? "Mais de 3 dias sem nenhum aviso de venda." : undefined,
+    });
+  }
+
+  if (f.formulario) {
+    const h = horas(f.formulario.ultima, agora);
+    cartoes.push({
+      icone: FileText, nome: "Formulário da mentoria", papel: "Aplicações e o Lead que vai pra Meta pela API de Conversões",
+      saude: anunciando && h > 24 ? "atencao" : "ok",
+      quando: haQuanto(f.formulario.ultima, agora),
+      linhas: [`${inteiro(f.formulario.semana)} aplicações em 7 dias, ${inteiro(f.formulario.qualificadas)} qualificadas`, `${inteiro(f.formulario.enviadosMeta)} enviadas pra Meta como Lead`],
+      aviso: anunciando && h > 24 ? "O anúncio está gastando e faz mais de um dia sem aplicação nova." : undefined,
+    });
+  }
+
+  if (f.agente) {
+    const h = horas(f.agente.ultima, agora);
+    cartoes.push({
+      icone: Bot, nome: "Agente gestor de tráfego", papel: "Leitura das 8h, 13h e 19h com o que pausar e o que manter",
+      saude: h > 12 ? "atencao" : "ok",
+      quando: haQuanto(f.agente.ultima, agora),
+      linhas: [`${inteiro(f.agente.hoje)} ${f.agente.hoje === 1 ? "rodada" : "rodadas"} nas últimas 24 horas`],
+      aviso: h > 12 ? "Faz mais de 12 horas sem rodada nova." : undefined,
+    });
+  }
+
+  return (
+    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      {cartoes.map((c) => <CartaoFonte key={c.nome} {...c} />)}
+    </div>
   );
 }
